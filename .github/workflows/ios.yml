@@ -104,22 +104,22 @@ jobs:
         run: |
           mkdir -p ipa/Payload
           cp -R build/Build/Products/Release-iphoneos/Toby.app ipa/Payload/Toby.app
-          cd ipa && zip -qr ../Toby.ipa Payload
+          cd ipa && zip -qr ../Toby-unsigned-1.0.0.ipa Payload
       - uses: actions/upload-artifact@v4
-        with: { name: Toby-IPA, path: Toby.ipa, if-no-files-found: error, retention-days: 14 }
+        with: { name: Toby-IPA, path: Toby-unsigned-1.0.0.ipa, if-no-files-found: error, retention-days: 14 }
       - name: Publish IPA to release toby-v1.0.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view toby-v1.0.0 >/dev/null 2>&1 || gh release create toby-v1.0.0 --title "Toby 1.0.0" --notes "Toby unsigned iOS build" --repo "$GITHUB_REPOSITORY"
-          gh release upload toby-v1.0.0 "./Toby.ipa#Toby-unsigned-1.0.0.ipa" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload toby-v1.0.0 "./Toby-unsigned-1.0.0.ipa" --clobber --repo "$GITHUB_REPOSITORY"
 
   ios-simulator-test:
     name: iOS simulator smoke test (iPhone 17 Pro)
     needs: ios
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.sim_test }}
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Select newest Xcode 26
@@ -134,21 +134,32 @@ jobs:
       - name: Build for simulator
         run: xcodebuild -workspace ios/Toby.xcworkspace -scheme Toby -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO build | tail -20
       - name: Launch and screenshot
-        timeout-minutes: 12
+        timeout-minutes: 25
         run: |
           t() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@"; }
+          shot() { sleep "$2"; t 60 xcrun simctl io "$UDID" screenshot "shots/$1.png" || echo "screenshot $1 failed"; echo "shot $1"; }
+          open_url() { t 60 xcrun simctl openurl "$UDID" "$1" || echo "openurl $1 failed"; }
           mkdir -p shots
           t 60 xcrun simctl list devices available > shots/devices.txt
           UDID=$(grep -E "iPhone 17 Pro \(" shots/devices.txt | head -1 | grep -oE "[0-9A-F-]{36}" || true)
           [ -z "$UDID" ] && UDID=$(grep -E "iPhone" shots/devices.txt | tail -1 | grep -oE "[0-9A-F-]{36}" || true)
-          t 240 xcrun simctl boot "$UDID" || true
-          t 300 xcrun simctl bootstatus "$UDID" -b || true
-          t 30 xcrun simctl ui "$UDID" appearance dark || true
-          t 120 xcrun simctl install "$UDID" simbuild/Build/Products/Release-iphonesimulator/Toby.app
-          t 60 xcrun simctl launch "$UDID" ai.toby.app
-          sleep 10; t 30 xcrun simctl io "$UDID" screenshot shots/01-launch.png || true
-          sleep 15; t 30 xcrun simctl io "$UDID" screenshot shots/02-later.png || true
-          if t 30 xcrun simctl spawn "$UDID" launchctl list | grep -q "ai.toby.app"; then echo "APP_ALIVE=yes" | tee shots/result.txt; else echo "APP_ALIVE=no" | tee shots/result.txt; exit 1; fi
+          echo "UDID=$UDID" | tee shots/udid.txt
+          [ -n "$UDID" ] || { echo "No iPhone simulator found"; exit 1; }
+          t 300 xcrun simctl boot "$UDID" || true
+          t 420 xcrun simctl bootstatus "$UDID" -b || true
+          t 60 xcrun simctl ui "$UDID" appearance dark || true
+          sleep 5
+          t 420 xcrun simctl install "$UDID" simbuild/Build/Products/Release-iphonesimulator/Toby.app || { echo "install failed or timed out"; exit 1; }
+          t 120 xcrun simctl launch "$UDID" ai.toby.app || true
+          shot 01-onboarding 12
+          open_url "toby://home"; shot 02-home 4
+          open_url "toby://demo"; shot 03-demo-chat 5
+          open_url "toby://demo?scroll=bottom"; shot 04-demo-chat-bottom 4
+          open_url "toby://call?demo=1"; shot 05-voice-call 5
+          open_url "toby://home"; shot 06-home-again 3
+          open_url "toby://profile"; shot 07-profile 4
+          open_url "toby://home"; open_url "toby://sidebar"; shot 08-sidebar 4
+          if t 60 xcrun simctl spawn "$UDID" launchctl list | grep -q "ai.toby.app"; then echo "APP_ALIVE=yes" | tee shots/result.txt; else echo "APP_ALIVE=no" | tee shots/result.txt; exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: Toby-Simulator-Test, path: shots, retention-days: 14 }
