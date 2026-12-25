@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Toby",
+    "slug": "toby",
+    "scheme": ["toby", "ai.toby.app"],
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
+    "ios": {
+      "bundleIdentifier": "ai.toby.app",
+      "supportsTablet": true,
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "Toby uses the microphone for voice chat and voice calls.",
+        "NSSpeechRecognitionUsageDescription": "Toby uses speech recognition to hear what you say in chat and voice calls."
+      }
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 150,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B0A09"
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Toby uses the microphone for voice chat and voice calls.",
+          "speechRecognitionPermission": "Toby uses speech recognition to hear what you say in chat and voice calls."
+        }
+      ],
+      "expo-notifications"
+    ],
+    "extra": {
+      "apiBaseUrl": "https://zen-auth-r6tc.onrender.com"
+    }
+  }
+}
